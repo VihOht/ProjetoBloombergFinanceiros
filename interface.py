@@ -67,7 +67,8 @@ class Interface:
         elif self.actual == "-1-1-1":
             self.prompt = "main_menu"
             user = userManager.get_user(self.session.get("user_id"))
-            print_colored(f"Welcome, {user.get('name', 'User')}!", ["b-green"])
+            if user:
+                print_colored(f"Welcome, {user.get('name', 'User')}!", ["b-green"])
             self.actual = ""
             self.update()
         elif self.actual == "-1-2":
