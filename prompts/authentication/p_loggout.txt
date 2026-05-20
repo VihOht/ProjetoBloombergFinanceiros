@@ -1,0 +1,6 @@
+{b-cyan}========== MAIN MENU =========={reset}
+{b-red}You're not authenticated! 
+{b-yellow}please select an option bellow.
+{b-white}1{reset} - Login
+{b-white}2{reset} - Register
+{b-white}exit{reset} - Exit

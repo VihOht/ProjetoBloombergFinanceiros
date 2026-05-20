@@ -1,0 +1,2 @@
+{b-green}Welcome to the {b-cyan}{bold}Finance Manager{reset}
+{b-white}Press Enter to continue{reset}

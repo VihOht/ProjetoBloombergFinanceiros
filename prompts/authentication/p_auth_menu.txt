@@ -1,0 +1,5 @@
+{b-cyan}========== AUTHENTICATED MENU =========={reset}
+{b-white}1{reset} - User Manager
+{b-white}0{reset} - Logout
+{b-white}exit{reset} - Exit
+{b-yellow}Choose an option{reset}

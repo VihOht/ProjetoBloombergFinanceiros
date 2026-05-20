@@ -1,0 +1,9 @@
+{b-cyan}========== TRANSACTIONS MANAGEMENT =========={reset}
+{b-white}1{reset} - Create new transaction
+{b-white}2{reset} - View all transactions
+{b-white}3{reset} - Get transaction by ID
+{b-white}4{reset} - Update transaction
+{b-white}5{reset} - Delete transaction
+{b-white}6{reset} - Generate report
+{b-white}0{reset} - Back to main menu
+{b-yellow}Choose an option{reset}

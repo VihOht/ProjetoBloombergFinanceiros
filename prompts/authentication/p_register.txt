@@ -1,0 +1,2 @@
+{b-cyan}========== REGISTER =========={reset}
+{b-white}Create your new user account{reset}

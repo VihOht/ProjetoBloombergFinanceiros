@@ -1,0 +1,7 @@
+{b-cyan}========== USER MANAGEMENT =========={reset}
+{b-white}1{reset} - Create new user
+{b-white}2{reset} - View all users
+{b-white}3{reset} - Get user by ID
+{b-white}4{reset} - Update user
+{b-white}0{reset} - Back to authenticated menu
+{b-yellow}Choose an option
