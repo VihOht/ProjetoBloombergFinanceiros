@@ -2,6 +2,7 @@
 {b-white}1{reset} - User Management
 {b-white}2{reset} - Account Management
 {b-white}3{reset} - Transactions Management
-{b-white}4{reset} - Overview
+{b-white}4{reset} - Category Management
+{b-white}5{reset} - Overview
 {b-white}0{reset} - Exit
 {b-yellow}Choose an option{reset}

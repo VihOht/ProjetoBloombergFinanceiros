@@ -1,0 +1,6 @@
+{b-cyan}========== OVERVIEW =========={reset}
+{b-white}1{reset} - Show summary
+{b-white}2{reset} - Get totals by category
+{b-white}3{reset} - Get totals by month
+{b-white}0{reset} - Back
+{b-yellow}Choose an option{reset}
