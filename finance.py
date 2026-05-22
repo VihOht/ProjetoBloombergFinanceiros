@@ -408,3 +408,234 @@ class transactionManager:
         print_colored(f"Total Income: {account['currency']} {total_income}", ["b-green"])
         print_colored(f"Total Expense: {account['currency']} {total_expense}", ["b-red"])
         print_colored(f"Balance: {account['currency']} {balance}", ["b-white"])
+
+# ─────────────────────────────────────────────
+# MODULE 2 — OVERVIEW / DASHBOARD
+# ─────────────────────────────────────────────
+ 
+import matplotlib 
+matplotlib.use("Agg")          # non-interactive backend (safe for CLI)
+import matplotlib.pyplot as plt
+import matplotlib.dates as mdates
+import seaborn as sns
+from datetime import datetime, date
+from collections import defaultdict
+ 
+ 
+def _parse_date(date_str: str) -> date:
+    return datetime.strptime(date_str, "%Y-%m-%d").date()
+ 
+ 
+def _ask_period() -> tuple[date | None, date | None]:
+    """Asks the user for a period option.
+    Returns (start_date, end_date) or (None, None) for all-time.
+    """
+    print_colored("Period options:", ["b-cyan"])
+    print_colored("  1 - Date-to-date", ["b-white"])
+    print_colored("  2 - All-time", ["b-white"])
+    choice = input("\033[97m: \033[0m").strip()
+ 
+    if choice == "1":
+        start_str = input("\033[97mStart date (YYYY-MM-DD): \033[0m").strip()
+        end_str   = input("\033[97mEnd date   (YYYY-MM-DD): \033[0m").strip()
+        try:
+            return _parse_date(start_str), _parse_date(end_str)
+        except ValueError:
+            print_colored("Invalid date format. Using all-time instead.", ["b-red"])
+            return None, None
+    else:
+        return None, None
+ 
+ 
+def _filter_by_period(transactions: list[dict], start: date | None, end: date | None) -> list[dict]:
+    if start is None and end is None:
+        return transactions
+    result = []
+    for tx in transactions:
+        tx_date = _parse_date(tx["date"])
+        if (start is None or tx_date >= start) and (end is None or tx_date <= end):
+            result.append(tx)
+    return result
+ 
+ 
+def _apply_seaborn_style() -> None:
+    sns.set_theme(style="darkgrid", palette="muted")
+ 
+ 
+def _save_and_notify(fig: plt.Figure, filename: str) -> None:
+    fig.tight_layout()
+    fig.savefig(filename, dpi=150)
+    plt.close(fig)
+    print_colored(f"Chart saved: {filename}", ["b-green"])
+ 
+ 
+class overviewManager:
+ 
+    # ── Summary ──────────────────────────────────────────────────────────────
+
+    @staticmethod
+    def get_summary(account_id: str, user_id: str = None) -> dict:
+        """Returns total_income, total_expense and balance for the account."""
+        transactions = transactionManager.list_transactions(account_id, user_id)
+        total_income  = sum(tx["amount"] for tx in transactions if tx["type"] == "income")
+        total_expense = sum(tx["amount"] for tx in transactions if tx["type"] == "expense")
+        return {
+            "total_income":  total_income,
+            "total_expense": total_expense,
+            "balance":       total_income - total_expense,
+        }
+ 
+    # ── By Category ──────────────────────────────────────────────────────────
+ 
+    @staticmethod
+    def get_by_category(account_id: str, user_id: str = None) -> None:
+        """
+        Cumulative income / expense / balance over time, grouped by category.
+ 
+        NOTE: currently uses `description` as the category proxy.
+        Replace `tx["description"]` with `tx["category"]` after the category
+        field is added to TRANSACTION_MODEL and create_transaction_ppt.
+        """
+        transactions = transactionManager.list_transactions(account_id, user_id)
+        if not transactions:
+            print_colored("No transactions found for this account.", ["b-red"])
+            return
+ 
+        start, end = _ask_period()
+        transactions = _filter_by_period(transactions, start, end)
+        if not transactions:
+            print_colored("No transactions found for the selected period.", ["b-red"])
+            return
+ 
+        # ── Group by category (description) and sort by date ─────────────────
+        # TODO: after category field is implemented, replace tx["description"]
+        #       with tx["category"] in the two lines below.
+        categories = sorted(set(tx["description"] for tx in transactions))
+ 
+        _apply_seaborn_style()
+        fig, axes = plt.subplots(
+            nrows=len(categories), ncols=1,
+            figsize=(12, 4 * len(categories)),
+            squeeze=False,
+        )
+        fig.suptitle("Overview by Category", fontsize=16, fontweight="bold")
+ 
+        account  = accountManager.get_account(account_id, user_id)
+        currency = account["currency"] if account else ""
+ 
+        for idx, cat in enumerate(categories):
+            ax = axes[idx][0]
+ 
+            # TODO: replace tx["description"] with tx["category"] here too
+            cat_txs = sorted(
+                [tx for tx in transactions if tx["description"] == cat],
+                key=lambda tx: tx["date"],
+            )
+ 
+            dates   = [_parse_date(tx["date"])   for tx in cat_txs]
+            incomes  = [tx["amount"] if tx["type"] == "income"  else 0 for tx in cat_txs]
+            expenses = [tx["amount"] if tx["type"] == "expense" else 0 for tx in cat_txs]
+ 
+            # Cumulative balance for this category
+            balance_vals = []
+            running = 0.0
+            for i, e in zip(incomes, expenses):
+                running += i - e
+                balance_vals.append(running)
+ 
+            ax.plot(dates, expenses,     color="#e74c3c", linestyle="--", linewidth=1.5, label="Expense",  marker="o", markersize=4)
+            ax.plot(dates, incomes,      color="#2ecc71", linestyle="--", linewidth=1.5, label="Income",   marker="o", markersize=4)
+            ax.plot(dates, balance_vals, color="#2980b9", linestyle="-",  linewidth=2.5, label="Balance",  marker="o", markersize=4)
+ 
+            ax.set_title(f"Category: {cat}", fontsize=12)
+            ax.set_xlabel("Date")
+            ax.set_ylabel(f"Amount ({currency})")
+            ax.xaxis.set_major_formatter(mdates.DateFormatter("%Y-%m-%d"))
+            ax.xaxis.set_major_locator(mdates.AutoDateLocator())
+            fig.autofmt_xdate(rotation=30)
+            ax.legend()
+ 
+        _save_and_notify(fig, "overview_by_category.png")
+ 
+    # ── By Month ─────────────────────────────────────────────────────────────
+ 
+    @staticmethod
+    def get_by_month(account_id: str, user_id: str = None) -> None:
+        """
+        Aggregated monthly income / expense / balance over time.
+        Asks for a period (date-to-date or all-time) then plots the result.
+        """
+        transactions = transactionManager.list_transactions(account_id, user_id)
+        if not transactions:
+            print_colored("No transactions found for this account.", ["b-red"])
+            return
+ 
+        start, end = _ask_period()
+        transactions = _filter_by_period(transactions, start, end)
+        if not transactions:
+            print_colored("No transactions found for the selected period.", ["b-red"])
+            return
+ 
+        # ── Aggregate by month ────────────────────────────────────────────────
+        monthly_income:  defaultdict[str, float] = defaultdict(float)
+        monthly_expense: defaultdict[str, float] = defaultdict(float)
+ 
+        for tx in transactions:
+            month_key = tx["date"][:7]   # "YYYY-MM"
+            if tx["type"] == "income":
+                monthly_income[month_key]  += tx["amount"]
+            else:
+                monthly_expense[month_key] += tx["amount"]
+ 
+        all_months = sorted(set(monthly_income) | set(monthly_expense))
+        if not all_months:
+            print_colored("No data to plot.", ["b-red"])
+            return
+ 
+        month_dates  = [datetime.strptime(m, "%Y-%m").date() for m in all_months]
+        income_vals  = [monthly_income[m]  for m in all_months]
+        expense_vals = [monthly_expense[m] for m in all_months]
+ 
+        balance_vals = []
+        running = 0.0
+        for i, e in zip(income_vals, expense_vals):
+            running += i - e
+            balance_vals.append(running)
+ 
+        account  = accountManager.get_account(account_id, user_id)
+        currency = account["currency"] if account else ""
+ 
+        _apply_seaborn_style()
+        fig, ax = plt.subplots(figsize=(12, 6))
+        fig.suptitle("Overview by Month", fontsize=16, fontweight="bold")
+ 
+        ax.plot(month_dates, expense_vals, color="#e74c3c", linestyle="--", linewidth=1.5, label="Expense", marker="o", markersize=5)
+        ax.plot(month_dates, income_vals,  color="#2ecc71", linestyle="--", linewidth=1.5, label="Income",  marker="o", markersize=5)
+        ax.plot(month_dates, balance_vals, color="#2980b9", linestyle="-",  linewidth=2.5, label="Balance", marker="o", markersize=5)
+ 
+        ax.set_xlabel("Month")
+        ax.set_ylabel(f"Amount ({currency})")
+        ax.xaxis.set_major_formatter(mdates.DateFormatter("%Y-%m"))
+        ax.xaxis.set_major_locator(mdates.AutoDateLocator())
+        fig.autofmt_xdate(rotation=30)
+        ax.legend()
+ 
+        _save_and_notify(fig, "overview_by_month.png")
+ 
+    # ── Summary PPT ──────────────────────────────────────────────────────────
+ 
+    @staticmethod
+    def show_summary_ppt(account_id: str, user_id: str = None) -> None:
+        """Prints the financial summary to the terminal."""
+        account = accountManager.get_account(account_id, user_id)
+        if not account:
+            print_colored("No active account selected.", ["b-red"])
+            return
+        currency = account["currency"]
+        summary  = overviewManager.get_summary(account_id, user_id)
+        print_colored(f"Account : {account['name']}", ["b-cyan"])
+        print_colored(f"Income  : {currency} {summary['total_income']:.2f}",  ["b-green"])
+        print_colored(f"Expense : {currency} {summary['total_expense']:.2f}", ["b-red"])
+        print_colored(f"Balance : {currency} {summary['balance']:.2f}",       ["b-white", "bold"])
+ 
+

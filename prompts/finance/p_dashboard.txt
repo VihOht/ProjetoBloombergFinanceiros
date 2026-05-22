@@ -1,0 +1,7 @@
+{b-cyan}========== OVERVIEW =========={reset}
+{b-white}1{reset} - Financial summary
+{b-white}2{reset} - Chart by category
+{b-white}3{reset} - Chart by month
+{b-white}0{reset} - Back to main menu
+{b-yellow}Choose an option{reset}
+ 

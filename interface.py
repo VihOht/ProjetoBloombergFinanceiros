@@ -1,5 +1,5 @@
 from utils import clear_screen, print_colored, ask_question, print_prompt, clear_all
-from finance import userManager, accountManager, transactionManager
+from finance import userManager, accountManager, transactionManager, overviewManager
 
 class Interface:
     def __init__(self):
@@ -166,6 +166,27 @@ class Interface:
             transactionManager.generate_report_ppt(self.session.get("account_id"), self.session.get("user_id"))
             self.actual = transactions_manage_n
             self.update()
+        
+        # Overview (Dashboard)
+        elif self.actual == overview_n:
+            self.prompt = "overview"
+        elif self.actual == overview_n + "-0":
+            self.actual = ""
+            self.update()
+        elif self.actual == overview_n + "-1":
+            overviewManager.show_summary_ppt(self.session.get("account_id"), self.session.get("user_id"))
+            self.actual = overview_n
+            self.update()
+        elif self.actual == overview_n + "-2":
+            overviewManager.get_by_category(self.session.get("account_id"), self.session.get("user_id"))
+            self.actual = overview_n
+            self.update()
+        elif self.actual == overview_n + "-3":
+            overviewManager.get_by_month(self.session.get("account_id"), self.session.get("user_id"))
+            self.actual = overview_n
+            self.update()
+
+        # Invalid
         else:
             print_colored("Invalid option. Please try again.", ["b-red"])
             self.actual = self.previous if self.previous is not None else "-1"
