@@ -1,6 +1,13 @@
 import bcrypt
 from utils import clear_screen, print_colored, read_json, append_json, write_json
 import re
+import matplotlib 
+matplotlib.use("Agg")          # non-interactive backend (safe for CLI)
+import matplotlib.pyplot as plt
+import matplotlib.dates as mdates
+import seaborn as sns
+from datetime import datetime, date
+from collections import defaultdict
 
 USER_MODEL = {
     "id": "",
@@ -24,11 +31,13 @@ TRANSACTION_MODEL = {
     "type": "",  # "income" or "expense"
     "amount": 0.0,
     "description": "",
+    "category": "",  # stores category id (optional)
     "date": "",
 }
 
 CATEGORY_MODEL = {
     "id": "",
+    "account_id": "",
     "name": "",
     "type": "",  # "income" or "expense"
     "active": True,
@@ -112,7 +121,9 @@ class userManager:
         user = USER_MODEL.copy()
         user["id"] = str(len(read_json("users")) + 1)
         user["name"] = input("Enter the name: ")
-        user["password"] = input("Enter the password: ")
+        password = input("Enter the password: ")
+        user["password"] = bcrypt.hashpw(password.encode('utf-8'), bcrypt.gensalt()).decode('utf-8')
+        
         append_json("users", {user["id"]: user})
         print_colored("User created successfully!", ["b-green"])
         
@@ -200,6 +211,10 @@ class accountManager:
         return False
     
     def list_accounts_ppt(user_id: str) -> None:
+        if user_id is None:
+            print_colored("No user logged in.", ["b-red"])
+            return
+
         accounts = accountManager.list_accounts(user_id)
         for account in accounts:
             print_colored(f"ID: {account['id']}, Name: {account['name']}, Balance: {account['currency']} {account['balance']} ", ["b-white"])
@@ -250,8 +265,112 @@ class accountManager:
         balance = sum(tx["amount"] for tx in transactions if tx["type"] == "income") - sum(tx["amount"] for tx in transactions if tx["type"] == "expense")
         accountManager.update_account(account_id, balance=balance)
 
+
+class categoryManager:
+    def create_category(account_id: str, name: str, type: str = "expense", user_id: str = None) -> dict:
+        if user_id is not None and not accountManager.validate_account(account_id, user_id):
+            print_colored("Invalid account for this user.", ["b-red"])
+            return None
+        category = CATEGORY_MODEL.copy()
+        cats = read_json("categories")
+        category["id"] = str(len(cats) + 1)
+        category["account_id"] = account_id
+        category["name"] = name
+        if type not in ["income", "expense"]:
+            print_colored("Invalid category type. Defaulting to 'expense'.", ["b-red"])
+            type = "expense"
+        category["type"] = type
+        append_json("categories", {category["id"]: category})
+        return category
+
+    def list_categories(account_id: str | None = None, user_id: str | None = None) -> list[dict]:
+        cats = read_json("categories")
+        result = list(cats.values())
+        if account_id is not None:
+            result = [c for c in result if c.get("account_id") == account_id]
+        if user_id is not None and account_id is None:
+            # filter by accounts that belong to user
+            user_accounts = accountManager.list_accounts(user_id)
+            user_account_ids = {a["id"] for a in user_accounts}
+            result = [c for c in result if c.get("account_id") in user_account_ids]
+        return result
+
+    def get_category(category_id: str) -> dict:
+        cats = read_json("categories")
+        return cats.get(category_id)
+
+    def update_category(category_id: str, name: str = None, type: str = None, user_id: str | None = None) -> dict:
+        cats = read_json("categories")
+        cat = cats.get(category_id)
+        if not cat:
+            return None
+        if user_id is not None:
+            if not accountManager.validate_account(cat.get("account_id"), user_id):
+                print_colored("You don't have permission to modify this category.", ["b-red"])
+                return None
+        if name:
+            cat["name"] = name
+        if type and type in ["income", "expense"]:
+            cat["type"] = type
+        append_json("categories", {category_id: cat})
+        return cat
+
+    def delete_category(category_id: str, user_id: str | None = None) -> bool:
+        cats = read_json("categories")
+        cat = cats.get(category_id)
+        if not cat:
+            return False
+        if user_id is not None and not accountManager.validate_account(cat.get("account_id"), user_id):
+            print_colored("You don't have permission to delete this category.", ["b-red"])
+            return False
+        del cats[category_id]
+        write_json("categories", cats)
+        return True
+
+    def list_categories_ppt(account_id: str | None = None, user_id: str | None = None) -> None:
+        cats = categoryManager.list_categories(account_id, user_id)
+        if not cats:
+            print_colored("No categories found.", ["b-red"])
+            return
+        for cat in cats:
+            print_colored(f"ID: {cat['id']}, Name: {cat['name']}, Type: {cat.get('type')}", ["b-white"])
+    
+    # PPT helpers for interactive prompts
+    def create_category_ppt(account_id: str, user_id: str = None) -> None:
+        if not account_id:
+            print_colored("No active account selected.", ["b-red"])
+            return
+        name = input("Enter the category name: ")
+        type = input("Enter the category type (income/expense, default expense): ") or "expense"
+        created = categoryManager.create_category(account_id, name, type, user_id)
+        if created:
+            print_colored("Category created successfully!", ["b-green"])
+        else:
+            print_colored("Failed to create category.", ["b-red"])
+
+    def update_category_ppt(user_id: str = None) -> None:
+        category_id = input("Enter the category ID: ")
+        cat = categoryManager.get_category(category_id)
+        if not cat:
+            print_colored("Category not found.", ["b-red"])
+            return
+        name = input("Enter the new name (leave blank to keep current): ")
+        type = input("Enter the new type (income/expense, leave blank to keep current): ") or None
+        updated = categoryManager.update_category(category_id, name if name else None, type if type else None, user_id)
+        if updated:
+            print_colored("Category updated successfully!", ["b-green"])
+        else:
+            print_colored("Failed to update category.", ["b-red"])
+
+    def delete_category_ppt(user_id: str = None) -> None:
+        category_id = input("Enter the category ID to delete: ")
+        if categoryManager.delete_category(category_id, user_id):
+            print_colored("Category deleted successfully!", ["b-green"])
+        else:
+            print_colored("Failed to delete category.", ["b-red"])
+
 class transactionManager:
-    def create_transaction(account_id: str, user_id: str, type: str, amount: float, description: str, date: str) -> dict:
+    def create_transaction(account_id: str, user_id: str, type: str, amount: float, description: str, date: str, category: str = "") -> dict:
         if not accountManager.validate_account(account_id, user_id):
             print_colored("Invalid account. Please try again.", ["b-red"])
             return None
@@ -274,6 +393,18 @@ class transactionManager:
         transaction["type"] = type
         transaction["amount"] = amount
         transaction["description"] = description
+        # validate category belongs to the same account (if provided)
+        if category:
+            cat = categoryManager.get_category(category)
+            if not cat or cat.get("account_id") != account_id:
+                print_colored("Invalid category for this account.", ["b-red"])
+                return None
+            if cat.get("type") and cat.get("type") != type:
+                print_colored(f"Category type '{cat.get('type')}' does not match transaction type '{type}'.", ["b-red"])
+                return None
+            transaction["category"] = category
+        else:
+            transaction["category"] = ""
         transaction["date"] = date
         append_json("transactions", {transaction["id"]: transaction})
         accountManager.update_account_balance(transaction["account_id"])
@@ -295,7 +426,7 @@ class transactionManager:
             return None
         return transaction
     
-    def update_transaction(transaction_id: str, account_id: str = None, user_id: str = None, type: str = None, amount: float = None, description: str = None, date: str = None) -> dict:
+    def update_transaction(transaction_id: str, account_id: str = None, user_id: str = None, type: str = None, amount: float = None, description: str = None, date: str = None, category: str = None) -> dict:
         transactions = read_json("transactions")
         transaction = transactions.get(transaction_id)
         if not transaction:
@@ -321,6 +452,19 @@ class transactionManager:
             transaction["amount"] = amount
         if description:
             transaction["description"] = description
+        if category is not None:
+            # validate category ownership
+            if category:
+                cat = categoryManager.get_category(category)
+                if not cat or cat.get("account_id") != transaction.get("account_id"):
+                    print_colored("Invalid category for this account.", ["b-red"])
+                    return None
+                if cat.get("type") and cat.get("type") != type:
+                    print_colored(f"Category type '{cat.get('type')}' does not match transaction type '{type}'.", ["b-red"])
+                    return None
+                transaction["category"] = category
+            else:
+                transaction["category"] = ""
         if date:
             transaction["date"] = date
         append_json("transactions", {transaction_id: transaction})
@@ -347,10 +491,16 @@ class transactionManager:
         transactions = transactionManager.list_transactions(account_id, user_id)
         account = accountManager.get_account(account_id, user_id)
         for transaction in transactions:
+            cat_name = "Uncategorized"
+            if transaction.get("category"):
+                c = categoryManager.get_category(transaction.get("category"))
+                cat_name = c.get("name") if c else cat_name
+            elif transaction.get("description"):
+                cat_name = transaction.get("description")
             if transaction["type"] == "income":
-                print_colored(f"ID: {transaction['id']}, Type: {transaction['type']}, Amount: {account['currency']} {transaction['amount']}, Description: {transaction['description']}, Date: {transaction['date']}", ["b-green"])
+                print_colored(f"ID: {transaction['id']}, Type: {transaction['type']}, Category: {cat_name}, Amount: {account['currency']} {transaction['amount']}, Description: {transaction['description']}, Date: {transaction['date']}", ["b-green"])
             elif transaction["type"] == "expense":
-                print_colored(f"ID: {transaction['id']}, Type: {transaction['type']}, Amount: {account['currency']} {transaction['amount']}, Description: {transaction['description']}, Date: {transaction['date']}", ["b-red"])
+                print_colored(f"ID: {transaction['id']}, Type: {transaction['type']}, Category: {cat_name}, Amount: {account['currency']} {transaction['amount']}, Description: {transaction['description']}, Date: {transaction['date']}", ["b-red"])
 
     def get_transaction_ppt(account_id: str, user_id: str = None) -> None:
         transaction_id = input("Enter the transaction ID: ")
@@ -359,10 +509,16 @@ class transactionManager:
         transaction = transactionManager.get_transaction(transaction_id, account_id, user_id)
         account = accountManager.get_account(account_id, user_id)
         if transaction:
+            cat_name = "Uncategorized"
+            if transaction.get("category"):
+                c = categoryManager.get_category(transaction.get("category"))
+                cat_name = c.get("name") if c else cat_name
+            elif transaction.get("description"):
+                cat_name = transaction.get("description")
             if transaction["type"] == "income":
-                print_colored(f"ID: {transaction['id']}, Type: {transaction['type']}, Amount: {account['currency']} {transaction['amount']}, Description: {transaction['description']}, Date: {transaction['date']}", ["b-green"])
+                print_colored(f"ID: {transaction['id']}, Type: {transaction['type']}, Category: {cat_name}, Amount: {account['currency']} {transaction['amount']}, Description: {transaction['description']}, Date: {transaction['date']}", ["b-green"])
             elif transaction["type"] == "expense":
-                print_colored(f"ID: {transaction['id']}, Type: {transaction['type']}, Amount: {account['currency']} {transaction['amount']}, Description: {transaction['description']}, Date: {transaction['date']}", ["b-red"])
+                print_colored(f"ID: {transaction['id']}, Type: {transaction['type']}, Category: {cat_name}, Amount: {account['currency']} {transaction['amount']}, Description: {transaction['description']}, Date: {transaction['date']}", ["b-red"])
         else:
             print_colored("Transaction not found.", ["b-red"])
     
@@ -370,8 +526,24 @@ class transactionManager:
         type = input("Enter the transaction type (income/expense): ")
         amount = float(input("Enter the transaction amount: "))
         description = input("Enter the transaction description: ")
+        # show categories for this account
+        categories = [cat for cat in categoryManager.list_categories(account_id, user_id) if cat.get("type") == type]
+        if categories:
+            print_colored("Available categories for this account:", ["b-cyan"])
+            for cat in categories:
+                print_colored(f"ID: {cat['id']}, Name: {cat['name']}, Type: {cat.get('type')}", ["b-white"])
+        else:
+            print_colored("No categories found for this account. You can create categories in the category management section.", ["b-yellow"])
+        category = input("Enter the transaction category ID (leave blank for none): ")
+        if category:=categoryManager.get_category(category):
+            if category.get("account_id") != account_id:
+                print_colored("Invalid category for this account. Transaction will be created without a category.", ["b-red"])
+                category = ""
+            elif category.get("type") and category.get("type") != type:
+                print_colored(f"Category type '{category.get('type')}' does not match transaction type '{type}'. Transaction will be created without a category.", ["b-red"])
+                category = ""
         date = input("Enter the transaction date (YYYY-MM-DD): ")
-        transactionManager.create_transaction(account_id, user_id, type, amount, description, date)
+        transactionManager.create_transaction(account_id, user_id, type, amount, description, date, category)
         print_colored("Transaction created successfully!", ["b-green"])
     
     def update_transaction_ppt(account_id: str, user_id: str = None) -> None:
@@ -384,8 +556,20 @@ class transactionManager:
         amount_input = input("Enter the new transaction amount (leave blank to keep current): ")
         amount = float(amount_input) if amount_input else None
         description = input("Enter the new transaction description (leave blank to keep current): ")
+        # show categories for this account
+        categoryManager.list_categories_ppt(account_id, user_id)
+        category = input("Enter the new transaction category ID (leave blank to keep current): ")
         date = input("Enter the new transaction date (YYYY-MM-DD, leave blank to keep current): ")
-        updated_transaction = transactionManager.update_transaction(transaction_id, account_id, user_id, type if type else None, amount, description if description else None, date if date else None)
+        updated_transaction = transactionManager.update_transaction(
+            transaction_id,
+            account_id,
+            user_id,
+            type if type else None,
+            amount,
+            description if description else None,
+            date if date else None,
+            category if category != "" else None,
+        )
         if updated_transaction:
             print_colored("Transaction updated successfully!", ["b-green"])
         else:
@@ -413,17 +597,33 @@ class transactionManager:
 # MODULE 2 — OVERVIEW / DASHBOARD
 # ─────────────────────────────────────────────
  
-import matplotlib 
-matplotlib.use("Agg")          # non-interactive backend (safe for CLI)
-import matplotlib.pyplot as plt
-import matplotlib.dates as mdates
-import seaborn as sns
-from datetime import datetime, date
-from collections import defaultdict
+
  
  
 def _parse_date(date_str: str) -> date:
-    return datetime.strptime(date_str, "%Y-%m-%d").date()
+    # Accept date/datetime objects directly
+    if isinstance(date_str, date):
+        return date_str
+    if isinstance(date_str, datetime):
+        return date_str.date()
+    if not isinstance(date_str, str):
+        raise ValueError(f"Unsupported date type: {type(date_str)}")
+
+    s = date_str.strip()
+    # If the string contains a time component (e.g. '2023-01-02T12:34:56' or '2023-01-02 12:34:56'),
+    # take only the date portion before the first space or 'T'. This makes parsing forgiving of
+    # ISO-like datetimes or accidental extra data saved in JSON.
+    if "T" in s:
+        s = s.split("T", 1)[0]
+    elif " " in s:
+        s = s.split(" ", 1)[0]
+    # Try to extract the first YYYY-MM-DD substring (handles trailing garbage like '2024-12-213')
+    import re as _re
+    m = _re.search(r"(\d{4}-\d{2}-\d{2})", s)
+    if m:
+        s = m.group(1)
+    # Expect 'YYYY-MM-DD' now
+    return datetime.strptime(s, "%Y-%m-%d").date()
  
  
 def _ask_period() -> tuple[date | None, date | None]:

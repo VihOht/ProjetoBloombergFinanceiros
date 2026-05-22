@@ -1,5 +1,5 @@
 from utils import clear_screen, print_colored, ask_question, print_prompt, clear_all
-from finance import userManager, accountManager, transactionManager, overviewManager
+from finance import userManager, accountManager, transactionManager, overviewManager, categoryManager
 
 class Interface:
     def __init__(self):
@@ -25,7 +25,7 @@ class Interface:
             return self.ask()
         if answer.lower() == "logout":
             self.actual = "-1"
-            self.user_id = None
+            self.session = {}
             userManager.logout()
             self.handle_menu("")
             self.update()
@@ -45,7 +45,8 @@ class Interface:
         user_manage_n = "1"
         account_manage_n = "2"
         transactions_manage_n = "3"
-        overview_n = "4"
+        category_manage_n = "4"
+        overview_n = "5"
             
         if self.actual == "-1":
             if self.session.get("user_id"):
@@ -56,9 +57,10 @@ class Interface:
             self.prompt = "loggout"
         elif self.actual == "-1-1":
             self.prompt = "login"
-            self.user_id = userManager.login()
-            if self.user_id:
-                userManager.create_session(self.user_id, self.session.get("account_id"), self.session.get("name"))
+            user_id = userManager.login()
+            if user_id:
+                userManager.create_session(user_id, self.session.get("account_id"), self.session.get("name"))
+                self.session = userManager.get_session()
                 self.actual = "-1-1-1"
             else:
                 print_colored("Login failed. Please try again.", ["b-red"])
@@ -166,13 +168,36 @@ class Interface:
             transactionManager.generate_report_ppt(self.session.get("account_id"), self.session.get("user_id"))
             self.actual = transactions_manage_n
             self.update()
-        
+
+        # Category Management
+        elif self.actual == category_manage_n:
+            self.prompt = "category_manage"
+        elif self.actual == category_manage_n + "-0":
+            self.actual = ""
+            self.update()
+        elif self.actual == category_manage_n + "-1":
+            categoryManager.create_category_ppt(self.session.get("account_id"), self.session.get("user_id"))
+            self.actual = category_manage_n
+            self.update()
+        elif self.actual == category_manage_n + "-2":
+            categoryManager.list_categories_ppt(self.session.get("account_id"), self.session.get("user_id"))
+            self.actual = category_manage_n
+            self.update()
+        elif self.actual == category_manage_n + "-3":
+            categoryManager.update_category_ppt(self.session.get("user_id"))
+            self.actual = category_manage_n
+            self.update()
+        elif self.actual == category_manage_n + "-4":
+            categoryManager.delete_category_ppt(self.session.get("user_id"))
+            self.actual = category_manage_n
+            self.update()
+            
         # Overview (Dashboard)
         elif self.actual == overview_n:
             self.prompt = "overview"
         elif self.actual == overview_n + "-0":
             self.actual = ""
-            self.update()
+            self.update()    
         elif self.actual == overview_n + "-1":
             overviewManager.show_summary_ppt(self.session.get("account_id"), self.session.get("user_id"))
             self.actual = overview_n
